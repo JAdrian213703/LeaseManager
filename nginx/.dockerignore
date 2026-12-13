@@ -1,0 +1,4 @@
+*
+!Dockerfile
+!default.conf
+!40-local-tls.sh

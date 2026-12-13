@@ -1,0 +1,81 @@
+name: lease-manager
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Missing SQL Server password}
+      MSSQL_PID: ${MSSQL_PID:-Developer}
+    ports:
+      - "127.0.0.1:${MSSQL_PORT:-1433}:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    networks: [lease_network]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          SQLCMDPASSWORD="$${MSSQL_SA_PASSWORD}"
+          /opt/mssql-tools18/bin/sqlcmd
+          -S localhost -U sa -C -Q "SELECT 1" -b -o /dev/null
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  api:
+    build: ./api
+    restart: unless-stopped
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: "http://+:8080"
+      MSSQL_HOST: sqlserver
+      MSSQL_PORT: "1433"
+      MSSQL_DATABASE: ${MSSQL_DATABASE:-LeaseManagerDb}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Missing SQL Server password}
+      JWT_KEY: ${JWT_KEY:?Missing JWT_KEY}
+      JWT_ISSUER: ${JWT_ISSUER:-LeaseManager.Api}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-LeaseManager.Frontend}
+      JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES:-60}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Missing ADMIN_PASSWORD}
+      USER_USERNAME: ${USER_USERNAME:-user}
+      USER_PASSWORD: ${USER_PASSWORD:?Missing USER_PASSWORD}
+    networks: [lease_network]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  nginx:
+    build: ./nginx
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - tls_data:/etc/nginx/local-tls
+    networks: [lease_network]
+    healthcheck:
+      test: ["CMD", "curl", "-kfsS", "https://127.0.0.1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  sqlserver_data:
+  tls_data:
+
+networks:
+  lease_network:
+    driver: bridge

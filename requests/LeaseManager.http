@@ -1,0 +1,31 @@
+@base = https://localhost:8443
+
+### 200
+GET {{base}}/health
+
+### 200
+GET {{base}}/api/info
+X-Correlation-ID: 0123456789abcdef0123456789abcdef
+
+### 401
+GET {{base}}/api/contracts
+
+### VS Code REST Client
+# @prompt password
+# @name login
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"username":"user","password":"{{password}}"}
+
+### 200
+GET {{base}}/api/profile
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 200
+GET {{base}}/api/contracts?page=1&pageSize=5&sortBy=createdAt&sortOrder=desc
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### 400
+GET {{base}}/api/clients?page=0
+Authorization: Bearer {{login.response.body.$.accessToken}}

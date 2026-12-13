@@ -1,0 +1,19 @@
+
+services:
+  api2:
+    extends:
+      file: compose.yaml
+      service: api
+    depends_on:
+      api:
+        condition: service_healthy
+      sqlserver:
+        condition: service_healthy
+  nginx:
+    depends_on:
+      api:
+        condition: service_healthy
+      api2:
+        condition: service_healthy
+    volumes:
+      - ./nginx/load-balancing.conf:/etc/nginx/conf.d/default.conf:ro
